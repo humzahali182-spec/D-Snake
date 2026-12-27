@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🐍 3D Snake — جسم واحد متصل</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #020806;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            color: #fff;
+        }
+
+        #hud {
+            position: absolute;
+            top: 14px; right: 14px;
+            width: min(290px, 92vw);
+            background: rgba(5, 22, 14, 0.85);
+            border: 1px solid #00ff88;
+            border-radius: 16px;
+            padding: 14px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.25);
+            z-index: 10; text-align: center;
+        }
+
+        h1 { font-size: 16px; color: #66ff99; margin-bottom: 8px; }
+
+        .top {
+            display: flex; justify-content: space-between;
+            font-size: 12px; color: #88aa99; margin-bottom: 8px;
+        }
+        .top b { color: #fff; font-size: 16px; }
+
+        #levelName {
+            font-size: 13px; color: #ffd700;
+            margin-bottom: 8px; font-weight: bold;
+        }
+
+        .bar {
+            height: 8px; background: rgba(255,255,255,0.12);
+            border-radius: 6px; overflow: hidden; margin-bottom: 10px;
+        }
+        #progress {
+            height: 100%; width: 0%;
+            background: linear-gradient(90deg, #00ff88, #ffee44);
+            transition: width 0.3s;
+        }
+
+        .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+        button {
+            flex: 1; min-width: 70px;
+            padding: 9px 6px; border: none; border-radius: 10px;
+            background: linear-gradient(90deg, #00ff88, #009955);
+            color: #002211; font-weight: bold; font-size: 12px;
+            cursor: pointer; transition: transform 0.2s;
+        }
+        button:hover { transform: translateY(-2px); }
+        button.secondary {
+            background: rgba(0, 40, 20, 0.8);
+            border: 1px solid #00ff88; color: #88ffbb;
+        }
+
+        #toast {
+            position: fixed; top: 20px; left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            background: linear-gradient(90deg, #ffee44, #ff8800);
+            color: #221100; padding: 10px 24px; border-radius: 30px;
+            font-weight: bold; font-size: 15px;
+            box-shadow: 0 10px 30px rgba(255,180,0,0.5);
+            transition: transform 0.4s cubic-bezier(0.34,1.56,0.64,1);
+            z-index: 100; pointer-events: none;
+        }
+        #toast.show { transform: translateX(-50%) translateY(0); }
+
+        .hint {
+            position: absolute; bottom: 12px; left: 14px;
+            font-size: 11px; color: #557766; z-index: 10;
+        }
+
+        #overlay {
+            position: absolute; inset: 0;
+            background: rgba(0,0,0,0.8);
+            display: none; align-items: center; justify-content: center;
+            flex-direction: column; z-index: 50; text-align: center;
+        }
+        #overlay.show { display: flex; }
+        #overlay h2 { font-size: 44px; color: #ff4466; margin-bottom: 10px; }
+        #overlay p { font-size: 20px; color: #88ffcc; margin-bottom: 20px; }
+        #overlay button { padding: 12px 30px; font-size: 16px; flex: none; }
+
+        #mobileControls {
+            position: absolute; bottom: 15px; right: 15px;
+            display: none; flex-direction: column; align-items: center;
+            gap: 6px; z-index: 20;
+        }
+        #mobileControls .row { display: flex; gap: 6px; }
+        #mobileControls button {
+            width: 55px; height: 55px; font-size: 22px; padding: 0;
+            border-radius: 50%;
+            background: rgba(0, 255, 136, 0.2);
+            border: 1px solid #00ff88; color: #88ffcc;
+        }
+
+        @media (max-width: 700px) {
+            #mobileControls { display: flex; }
+            .hint { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="toast">🎉 مستوى جديد!</div>
+
+    <div id="hud">
+        <h1>🐍 3D Snake</h1>
+        <div class="top">
+            <span>المستوى: <b id="level">1</b></span>
+            <span>النقاط: <b id="score">0</b></span>
+            <span>الأفضل: <b id="best">0</b></span>
+        </div>
+        <div id="levelName">🌳 الحديقة</div>
+        <div class="bar"><div id="progress"></div></div>
+        <div class="btns">
+            <button id="startBtn">ابدأ 🚀</button>
+            <button id="pauseBtn" class="secondary">⏸️</button>
+            <button id="resetBtn" class="secondary">🔄</button>
+        </div>
+    </div>
+
+    <div id="overlay">
+        <h2>💀 خسرت!</h2>
+        <p id="overScore">النقاط: 0</p>
+        <button id="againBtn">العب تاني 🔁</button>
+    </div>
+
+    <div id="mobileControls">
+        <div class="row"><button data-dir="up">⬆️</button></div>
+        <div class="row">
+            <button data-dir="left">⬅️</button>
+            <button data-dir="down">⬇️</button>
+            <button data-dir="right">➡️</button>
+        </div>
+    </div>
+
+    <div class="hint">⬆️⬇️⬅️➡️ أو WASD • 🌀 التفاف • اسحب الماوس لتدوير الكاميرا</div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // ======================================================
+        // 🐍 3D SNAKE — Smooth Continuous Body (TubeGeometry)
+        // ======================================================
+
+        const CELL = 1;
+        const COLS = 20;
+        const ROWS = 20;
+        const HALF_W = COLS / 2;
+        const HALF_H = ROWS / 2;
+
+        // ============ 1. Setup ============
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020806);
+        scene.fog = new THREE.FogExp2(0x020806, 0.022);
+
+        const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 16, 14);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        dirLight.position.set(10, 20, 10);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.left = -12;
+        dirLight.shadow.camera.right = 12;
+        dirLight.shadow.camera.top = 12;
+        dirLight.shadow.camera.bottom = -12;
+        scene.add(dirLight);
+
+        const rimLight = new THREE.PointLight(0x00ff66, 1.4, 30);
+        rimLight.position.set(-10, 5, -10);
+        scene.add(rimLight);
+
+        // ============ 2. الثيمات ============
+        const THEMES = {
+            garden: {
+                name: "🌳 الحديقة",
+                floor: 0x0c3b18, floorEmissive: 0x052008,
+                grid: 0x00ff66, gridOpacity: 0.35,
+                wall: 0x1a5c2a,
+                food: 0xff2244, golden: 0xffdd00,
+                portal: 0x00ffcc,
+                bg: 0x020806, fog: 0x020806,
+                rim: 0x00ff66
+            },
+            ocean: {
+                name: "🌊 المحيط",
+                floor: 0x06243d, floorEmissive: 0x021220,
+                grid: 0x00ccff, gridOpacity: 0.35,
+                wall: 0x154466,
+                food: 0xff3366, golden: 0xffee44,
+                portal: 0x00ffff,
+                bg: 0x02060d, fog: 0x02060d,
+                rim: 0x00ccff
+            },
+            volcano: {
+                name: "🌋 البركان",
+                floor: 0x3b0c0c, floorEmissive: 0x200404,
+                grid: 0xff4400, gridOpacity: 0.4,
+                wall: 0x661a0a,
+                food: 0x00ffcc, golden: 0xffdd00,
+                portal: 0xffaa00,
+                bg: 0x0d0202, fog: 0x0d0202,
+                rim: 0xff4400
+            },
+            ice: {
+                name: "❄️ الجليد",
+                floor: 0x0c2e4a, floorEmissive: 0x041524,
+                grid: 0x88eeff, gridOpacity: 0.4,
+                wall: 0x20557a,
+                food: 0xff2255, golden: 0xffdd00,
+                portal: 0x88ddff,
+                bg: 0x020812, fog: 0x020812,
+                rim: 0x44aaff
+            },
+            space: {
+                name: "🌌 الفضاء",
+                floor: 0x180a36, floorEmissive: 0x080416,
+                grid: 0xaa66ff, gridOpacity: 0.35,
+                wall: 0x3a2266,
+                food: 0x00ffcc, golden: 0xffee44,
+                portal: 0xaa66ff,
+                bg: 0x050212, fog: 0x050212,
+                rim: 0xaa55ff
+            }
+        };
+
+        // ============ 3. الخرائط ============
+        const LEVELS = [
+            {
+                name: "🌳 المستوى 1 — الحديقة", themeKey: "garden",
+                speed: 180, applesNeeded: 3,
+                map: [
+                    "....................",
+                    "....................",
+                    "....S...............",
+                    "....................",
+                    "....................",
+                    "..............#.....",
+                    "....................",
+                    "....................",
+                    "....................",
+                    "....................",
+                    "....F..............#",
+                    "....................",
+                    "....................",
+                    "........#...........",
+                    "....................",
+                    "....................",
+                    "....................",
+                    "..............F.....",
+                    "....................",
+                    ".................P.."
+                ]
+            },
+            {
+                name: "🌊 المستوى 2 — المحيط", themeKey: "ocean",
+                speed: 160, applesNeeded: 4,
+                map: [
+                    "....................",
+                    "...S................",
+                    "....................",
+                    "....####....####....",
+                    "....................",
+                    "....................",
+                    "........F...........",
+                    "....................",
+                    "..###..........###..",
+                    "....................",
+                    "..............F.....",
+                    "....................",
+                    "..###..........###..",
+                    "....................",
+                    "....................",
+                    "....................",
+                    "....####....####....",
+                    "....................",
+                    "........F...........",
+                    ".................P.."
+                ]
+            },
+            {
+                name: "🌋 المستوى 3 — البركان", themeKey: "volcano",
+                speed: 140, applesNeeded: 4,
+                map: [
+                    "....................",
+                    "..S.................",
+                    "..#.......#.........",
+                    "..#.......#....#....",
+                    "..#.......#....#....",
+                    "..#....F..#....#....",
+                    "..#.......#....#....",
+                    "..#.......#....#....",
+                    "..#########....#....",
+                    "...............#....",
+                    "...............#....",
+                    "....F..........#....",
+                    "...............#....",
+                    "..####.........#....",
+                    "..#............#....",
+                    "..#.......F....#....",
+                    "..#............#....",
+                    "..#............#....",
+                    "..#.................",
+                    ".................P.."
+                ]
+            },
+            {
+                name: "❄️ المستوى 4 — الجليد", themeKey: "ice",
+                speed: 125, applesNeeded: 5,
+                map: [
+                    "....................",
+                    ".S..................",
+                    "....####............",
+                    "....#..#............",
+                    "....#..#....####....",
+                    "....#..#....#..#....",
+                    "....#..#....#..#....",
+                    "....#..#....#..#....",
+                    "....####....#..#....",
+                    "............#..#....",
+                    ".....F......#..#....",
+                    "............#..#....",
+                    "....####....#..#....",
+                    "....#..#....####....",
+                    "....#..#............",
+                    "....#..#.....F......",
+                    "....#..#............",
+                    "....####............",
+                    "..............F.....",
+                    ".................P.."
+                ]
+            },
+            {
+                name: "🌌 المستوى 5 — الفضاء", themeKey: "space",
+                speed: 105, applesNeeded: 5,
+                map: [
+                    "....................",
+                    "..S.................",
+                    "......#.....#.......",
+                    "......#.....#.......",
+                    "......#.....#.......",
+                    "......#.....#.......",
+                    "......#.....#.......",
+                    "..F...#.....#...F...",
+                    "......#.....#.......",
+                    "......#.....#.......",
+                    "......#.....#.......",
+                    "......#.....#.......",
+                    "......#.....#.......",
+                    "..F...#.....#...F...",
+                    "......#.....#.......",
+                    "......#.....#.......",
+                    "......#.....#.......",
+                    "......#.....#.......",
+                    "..............F.....",
+                    ".................P.."
+                ]
+            }
+        ];
+
+        // ============ 4. الحالة ============
+        let snake = [];
+        let dir = { x: 1, y: 0 };
+        let nextDir = { x: 1, y: 0 };
+        let food = { x: 5, y: 5, golden: false };
+        let obstacles = [];
+        let portal = { x: 18, y: 18, open: false };
+        let score = 0;
+        let best = Number(localStorage.getItem("snake3dTubeBest") || 0);
+        let currentLevel = 0;
+        let applesCollected = 0;
+        let applesNeeded = 3;
+        let speed = 180;
+        let running = false;
+        let paused = false;
+        let gameOver = false;
+        let lastMove = 0;
+
+        let camAngle = 0;
+        let camRadius = 20;
+        let camHeight = 16;
+        let isDragging = false;
+        let lastMouseX = 0;
+
+        const floorGroup = new THREE.Group();
+        const wallsGroup = new THREE.Group();
+        const snakeGroup = new THREE.Group();
+        const foodGroup = new THREE.Group();
+        const portalGroup = new THREE.Group();
+        scene.add(floorGroup, wallsGroup, snakeGroup, foodGroup, portalGroup);
+
+        let snakeTube = null;
+        let snakeBelly = null;
+        let headGroup = null;
+        let tongueMesh = null;
+        let foodMesh = null;
+        let portalMesh = null;
+
+        // ============ 5. تحويل الإحداثيات ============
+        function gridToWorld(x, y) {
+            return new THREE.Vector3(
+                (x - HALF_W + 0.5) * CELL,
+                0.5,
+                (y - HALF_H + 0.5) * CELL
+            );
+        }
+
+        // ============ 6. بناء الملعب ============
+        function buildBoard(theme) {
+            while (floorGroup.children.length) floorGroup.remove(floorGroup.children[0]);
+
+            const floorGeo = new THREE.BoxGeometry(COLS, 0.25, ROWS);
+            const floorMat = new THREE.MeshStandardMaterial({
+                color: theme.floor, emissive: theme.floorEmissive,
+                roughness: 0.7, metalness: 0.2
+            });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.position.y = -0.125;
+            floor.receiveShadow = true;
+            floorGroup.add(floor);
+
+            const gridHelper = new THREE.GridHelper(COLS, COLS, theme.grid, theme.grid);
+            gridHelper.material.opacity = theme.gridOpacity;
+            gridHelper.material.transparent = true;
+            gridHelper.position.y = 0.01;
+            floorGroup.add(gridHelper);
+
+            const edgeMat = new THREE.MeshBasicMaterial({ color: theme.grid });
+            const edgeH = 0.35, t = 0.16;
+            const makeBorder = (w, d, x, z) => {
+                const g = new THREE.BoxGeometry(w, edgeH, d);
+                const m = new THREE.Mesh(g, edgeMat);
+                m.position.set(x, edgeH / 2, z);
+                floorGroup.add(m);
+            };
+            makeBorder(COLS + t, t, 0, -HALF_H);
+            makeBorder(COLS + t, t, 0, HALF_H);
+            makeBorder(t, ROWS + t, -HALF_W, 0);
+            makeBorder(t, ROWS + t, HALF_W, 0);
+
+            // نجوم في الخلفية
+            const pointsGeo = new THREE.BufferGeometry();
+            const pts = [];
+            for (let i = 0; i < 150; i++) {
+                pts.push((Math.random() - 0.5) * 40, (Math.random() - 0.5) * 10 + 12, (Math.random() - 0.5) * 40);
+            }
+            pointsGeo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+            floorGroup.add(new THREE.Points(
+                pointsGeo,
+                new THREE.PointsMaterial({ color: 0x88ffaa, size: 0.08, transparent: true, opacity: 0.5 })
+            ));
+        }
+
+        // ============ 7. الصخور ============
+        function buildObstacles(theme) {
+            while (wallsGroup.children.length) wallsGroup.remove(wallsGroup.children[0]);
+
+            obstacles.forEach(o => {
+                const geo = new THREE.BoxGeometry(CELL * 0.8, 0.75, CELL * 0.8);
+                const mat = new THREE.MeshStandardMaterial({
+                    color: theme.wall, roughness: 0.65, metalness: 0.2,
+                    emissive: theme.grid, emissiveIntensity: 0.12
+                });
+                const mesh = new THREE.Mesh(geo, mat);
+                const pos = gridToWorld(o.x, o.y);
+                mesh.position.set(pos.x, 0.38, pos.z);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                wallsGroup.add(mesh);
+            });
+        }
+
+        // ======================================================
+        // 8. 🔥 بناء الثعبان كجسم واحد متصل (Tube Geometry)
+        // ======================================================
+        function buildSnakeSmooth() {
+            // مسح القديم
+            while (snakeGroup.children.length) snakeGroup.remove(snakeGroup.children[0]);
+            headGroup = null;
+            tongueMesh = null;
+
+            if (snake.length < 2) return;
+
+            // 1. تحويل إحداثيات الشبكة إلى نقاط 3D (بتتوسط في منتصف الخلايا)
+            const basePoints = snake.map(s => gridToWorld(s.x, s.y));
+
+            // 2. رسم مسار منحني ناعم (CatmullRomCurve3) بيمر بالمنتصفات عشان يبان جسم واحد
+            const curve = new THREE.CatmullRomCurve3(basePoints, false, "catmullrom", 0.3);
+
+            // 3. عدد النقاط في المنحنى (كل ما أكتر كل ما أنعم)
+            const segments = Math.max(40, snake.length * 6);
+
+            // 4. بناء الأنبوب الأساسي (الجسم الأخضر)
+            const tubeGeo = new THREE.TubeGeometry(
+                curve,
+                segments,
+                0.38, // نصف قطر الجسم
+                14,   // عدد الأضلاع
+                false
+            );
+
+            // إصلاح المشكلة: نضغط الأنبوب عشان يضعف ناحية الذيل
+            const positions = tubeGeo.attributes.position;
+            for (let i = 0; i < positions.count; i++) {
+                // حساب موقع النقطة على الأنبوب (0 = رأس، 1 = ذيل)
+                const t = i / positions.count;
+                const taper = 1 - t * 0.6; // الجسم يضعف تدريجياً
+
+                // نطبق التضعيف حول محور المنحنى
+                // هنستخدم تقريب بسيط: نقرّب النقطة من منحنى المسار
+                const curvePoint = curve.getPoint(t);
+                const dx = positions.getX(i) - curvePoint.x;
+                const dy = positions.getY(i) - curvePoint.y;
+                const dz = positions.getZ(i) - curvePoint.z;
+
+                positions.setXYZ(
+                    i,
+                    curvePoint.x + dx * taper,
+                    curvePoint.y + dy * taper,
+                    curvePoint.z + dz * taper
+                );
+            }
+            tubeGeo.computeVertexNormals();
+
+            // مادة الجسم (أخضر كارتوني)
+            const tubeMat = new THREE.MeshStandardMaterial({
+                color: 0x52b33c,
+                roughness: 0.35,
+                metalness: 0.05
+            });
+
+            snakeTube = new THREE.Mesh(tubeGeo, tubeMat);
+            snakeTube.castShadow = true;
+            snakeTube.receiveShadow = true;
+            snakeGroup.add(snakeTube);
+
+            // 5. البطن الصفراء الفاتحة (نسخة أنعم وأصغر شوية من نفس المنحنى)
+            const bellyGeo = new THREE.TubeGeometry(
+                curve,
+                segments,
+                0.22,
+                10,
+                false
+            );
+
+            // نضغط البطن بنفس الطريقة
+            const bPos = bellyGeo.attributes.position;
+            for (let i = 0; i < bPos.count; i++) {
+                const t = i / bPos.count;
+                const taper = 1 - t * 0.6;
+                const curvePoint = curve.getPoint(t);
+                const dx = bPos.getX(i) - curvePoint.x;
+                const dy = bPos.getY(i) - curvePoint.y;
+                const dz = bPos.getZ(i) - curvePoint.z;
+
+                // البطن تكون أسفل الجسم
+                bPos.setXYZ(
+                    i,
+                    curvePoint.x + dx * taper,
+                    curvePoint.y + dy * taper - 0.12,
+                    curvePoint.z + dz * taper
+                );
+            }
+            bellyGeo.computeVertexNormals();
+
+            const bellyMat = new THREE.MeshStandardMaterial({
+                color: 0xd8f29c,
+                roughness: 0.45
+            });
+            snakeBelly = new THREE.Mesh(bellyGeo, bellyMat);
+            snakeGroup.add(snakeBelly);
+
+            // 6. الخطوط الغامقة على الجسم (حلقات صغيرة على المنحنى)
+            // بنرسم حلقات على شكل حلقات رفيعة موزعة على الجسم
+            const ringCount = Math.min(12, Math.floor(snake.length / 1.5));
+            for (let i = 0; i < ringCount; i++) {
+                const t = 0.1 + (i / ringCount) * 0.8;
+                const p = curve.getPoint(t);
+                const tangent = curve.getTangent(t);
+                const ringRadius = 0.38 * (1 - t * 0.6) + 0.02;
+
+                const ring = new THREE.Mesh(
+                    new THREE.TorusGeometry(ringRadius, 0.04, 8, 18),
+                    new THREE.MeshBasicMaterial({ color: 0x2a6318 })
+                );
+                ring.position.copy(p);
+                ring.lookAt(p.clone().add(tangent));
+                // نحوّل الحلقة لتكون عمودية على المسار
+                ring.rotation.x = Math.PI / 2;
+                snakeGroup.add(ring);
+            }
+
+            // 7. الرأس الكارتوني
+            const headPos = basePoints[0];
+            const nextPos = basePoints[1] || headPos.clone().add(new THREE.Vector3(1, 0, 0));
+            const headDir = nextPos.clone().sub(headPos).normalize();
+            const angle = Math.atan2(headDir.x, headDir.z);
+
+            const hg = new THREE.Group();
+
+            const headGeo = new THREE.SphereGeometry(0.45, 20, 20);
+            headGeo.scale(1.0, 0.82, 1.2);
+            const headMat = new THREE.MeshStandardMaterial({ color: 0x5cb842, roughness: 0.35 });
+            const head = new THREE.Mesh(headGeo, headMat);
+            head.castShadow = true;
+            hg.add(head);
+
+            // فم فاتح
+            const muzzle = new THREE.Mesh(
+                new THREE.SphereGeometry(0.30, 16, 16),
+                new THREE.MeshStandardMaterial({ color: 0xd8f29c, roughness: 0.45 })
+            );
+            muzzle.scale.set(1.1, 0.55, 0.9);
+            muzzle.position.set(0, -0.14, 0.28);
+            hg.add(muzzle);
+
+            // عيون
+            [-0.22, 0.22].forEach((ox) => {
+                const eyeW = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.15, 12, 12),
+                    new THREE.MeshBasicMaterial({ color: 0xffffff })
+                );
+                eyeW.position.set(ox, 0.16, 0.24);
+                hg.add(eyeW);
+
+                const pupil = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.08, 10, 10),
+                    new THREE.MeshBasicMaterial({ color: 0x0a0a0a })
+                );
+                pupil.position.set(ox, 0.16, 0.36);
+                hg.add(pupil);
+
+                const glint = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.028, 6, 6),
+                    new THREE.MeshBasicMaterial({ color: 0xffffff })
+                );
+                glint.position.set(ox - 0.02, 0.19, 0.42);
+                hg.add(glint);
+            });
+
+            // أنف
+            [-0.09, 0.09].forEach((nx) => {
+                const nostril = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.02, 6, 6),
+                    new THREE.MeshBasicMaterial({ color: 0x1c4a12 })
+                );
+                nostril.position.set(nx, -0.02, 0.52);
+                hg.add(nostril);
+            });
+
+            // لسان أحمر
+            const tg = new THREE.Group();
+            const tongueMat = new THREE.MeshBasicMaterial({ color: 0xe02030 });
+            const tongueMain = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.02, 0.015, 0.35, 6), tongueMat
+            );
+            tongueMain.rotation.x = Math.PI / 2;
+            tongueMain.position.set(0, -0.12, 0.62);
+            tg.add(tongueMain);
+
+            const fork1 = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.012, 0.005, 0.14, 6), tongueMat
+            );
+            fork1.rotation.x = Math.PI / 2;
+            fork1.rotation.z = 0.45;
+            fork1.position.set(-0.045, -0.12, 0.83);
+            tg.add(fork1);
+
+            const fork2 = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.012, 0.005, 0.14, 6), tongueMat
+            );
+            fork2.rotation.x = Math.PI / 2;
+            fork2.rotation.z = -0.45;
+            fork2.position.set(0.045, -0.12, 0.83);
+            tg.add(fork2);
+
+            hg.add(tg);
+            tongueMesh = tg;
+
+            hg.position.set(headPos.x, 0.52, headPos.z);
+            hg.rotation.y = angle;
+            snakeGroup.add(hg);
+            headGroup = hg;
+        }
+
+        // ============ 9. الأكل والبوابة ============
+        function buildFood() {
+            while (foodGroup.children.length) foodGroup.remove(foodGroup.children[0]);
+            const theme = THEMES[LEVELS[currentLevel].themeKey];
+            const pos = gridToWorld(food.x, food.y);
+            const color = food.golden ? theme.golden : theme.food;
+
+            const appleGroup = new THREE.Group();
+            const apple = new THREE.Mesh(
+                new THREE.SphereGeometry(0.32, 16, 16),
+                new THREE.MeshStandardMaterial({
+                    color: color, roughness: 0.2, metalness: 0.2,
+                    emissive: color, emissiveIntensity: 0.45
+                })
+            );
+            apple.castShadow = true;
+            appleGroup.add(apple);
+
+            const leaf = new THREE.Mesh(
+                new THREE.SphereGeometry(0.11, 8, 8),
+                new THREE.MeshStandardMaterial({ color: 0x44cc22 })
+            );
+            leaf.scale.set(1.6, 0.4, 0.8);
+            leaf.position.set(0.12, 0.34, 0);
+            leaf.rotation.z = 0.4;
+            appleGroup.add(leaf);
+
+            appleGroup.position.set(pos.x, 0.55, pos.z);
+            foodGroup.add(appleGroup);
+            foodMesh = appleGroup;
+        }
+
+        function buildPortal() {
+            while (portalGroup.children.length) portalGroup.remove(portalGroup.children[0]);
+            const theme = THEMES[LEVELS[currentLevel].themeKey];
+            const pos = gridToWorld(portal.x, portal.y);
+            const color = portal.open ? theme.portal : 0x555555;
+
+            const torus = new THREE.Mesh(
+                new THREE.TorusGeometry(0.38, 0.09, 12, 28),
+                new THREE.MeshStandardMaterial({
+                    color: color,
+                    emissive: portal.open ? color : 0x000000,
+                    emissiveIntensity: portal.open ? 1.1 : 0,
+                    roughness: 0.2, metalness: 0.8
+                })
+            );
+            torus.position.set(pos.x, 0.6, pos.z);
+            torus.rotation.x = Math.PI / 2;
+            portalGroup.add(torus);
+            portalMesh = torus;
+        }
+
+        // ============ 10. المستويات ============
+        function loadLevel(idx) {
+            currentLevel = Math.min(idx, LEVELS.length - 1);
+            const lvl = LEVELS[currentLevel];
+            const theme = THEMES[lvl.themeKey];
+
+            speed = lvl.speed;
+            applesNeeded = lvl.applesNeeded;
+            applesCollected = 0;
+
+            snake = [];
+            dir = { x: 1, y: 0 };
+            nextDir = { x: 1, y: 0 };
+            obstacles = [];
+            portal = { x: 18, y: 18, open: false };
+
+            let firstFood = null;
+            const map = lvl.map;
+            for (let y = 0; y < ROWS && y < map.length; y++) {
+                const row = map[y];
+                for (let x = 0; x < COLS && x < row.length; x++) {
+                    const ch = row[x];
+                    if (ch === "#") obstacles.push({ x, y });
+                    else if (ch === "S") {
+                        snake = [
+                            { x, y }, { x: x - 1, y }, { x: x - 2, y }, { x: x - 3, y }, { x: x - 4, y }
+                        ];
+                    } else if (ch === "F") {
+                        if (!firstFood) firstFood = { x, y };
+                    } else if (ch === "P") {
+                        portal = { x, y, open: false };
+                    }
+                }
+            }
+
+            if (firstFood) food = { x: firstFood.x, y: firstFood.y, golden: false };
+            else food = { x: 5, y: 5, golden: false };
+
+            scene.background = new THREE.Color(theme.bg);
+            scene.fog.color = new THREE.Color(theme.fog);
+            rimLight.color.setHex(theme.rim);
+
+            buildBoard(theme);
+            buildObstacles(theme);
+            buildSnakeSmooth(); // 👈 الجسم الواحد المتصل
+            buildFood();
+            buildPortal();
+
+            document.getElementById("level").textContent = currentLevel + 1;
+            document.getElementById("levelName").textContent = lvl.name;
+            document.getElementById("progress").style.width = "0%";
+            updateProgress();
+        }
+
+        function spawnFood() {
+            let valid = false, tries = 0;
+            while (!valid && tries < 300) {
+                tries++;
+                food = {
+                    x: Math.floor(Math.random() * COLS),
+                    y: Math.floor(Math.random() * ROWS),
+                    golden: Math.random() < 0.15
+                };
+                valid = !snake.some(s => s.x === food.x && s.y === food.y)
+                    && !obstacles.some(o => o.x === food.x && o.y === food.y)
+                    && !(portal.x === food.x && portal.y === food.y);
+            }
+        }
+
+        // ============ 11. خطوة اللعبة ============
+        function step() {
+            dir = { ...nextDir };
+            const head = snake[0];
+            let nx = head.x + dir.x;
+            let ny = head.y + dir.y;
+
+            if (nx < 0) nx = COLS - 1;
+            if (nx >= COLS) nx = 0;
+            if (ny < 0) ny = ROWS - 1;
+            if (ny >= ROWS) ny = 0;
+
+            if (obstacles.some(o => o.x === nx && o.y === ny)) { endGame(); return; }
+            for (let i = 0; i < snake.length - 1; i++) {
+                if (snake[i].x === nx && snake[i].y === ny) { endGame(); return; }
+            }
+            if (portal.open && nx === portal.x && ny === portal.y) {
+                nextLevel();
+                return;
+            }
+
+            snake.unshift({ x: nx, y: ny });
+
+            if (nx === food.x && ny === food.y) {
+                score += food.golden ? 50 : 10;
+                applesCollected++;
+                document.getElementById("score").textContent = score;
+
+                if (score > best) {
+                    best = score;
+                    document.getElementById("best").textContent = best;
+                    localStorage.setItem("snake3dTubeBest", best);
+                }
+
+                playBeep(food.golden ? 1400 : 880);
+
+                if (applesCollected >= applesNeeded) {
+                    portal.open = true;
+                    buildPortal();
+                    showToast("🚪 البوابة اتفتحت!");
+                    playBeep(1760, 0.2);
+                }
+
+                updateProgress();
+                spawnFood();
+                buildSnakeSmooth();
+                buildFood();
+            } else {
+                snake.pop();
+                buildSnakeSmooth();
+            }
+        }
+
+        function nextLevel() {
+            currentLevel++;
+            if (currentLevel >= LEVELS.length) {
+                showToast("🏆 مبروك! خلصت كل المستويات!");
+                gameOver = true;
+                running = false;
+                showOverlay();
+                return;
+            }
+            showToast(`🎉 ${LEVELS[currentLevel].name}`);
+            playBeep(2093, 0.2);
+            loadLevel(currentLevel);
+            spawnFood();
+            buildFood();
+            running = true;
+            lastMove = performance.now();
+        }
+
+        function updateProgress() {
+            const pct = Math.min(100, (applesCollected / applesNeeded) * 100);
+            document.getElementById("progress").style.width = pct + "%";
+        }
+
+        function endGame() {
+            gameOver = true;
+            running = false;
+            playBeep(180, 0.3);
+            showOverlay();
+        }
+
+        function showOverlay() {
+            const ov = document.getElementById("overlay");
+            document.getElementById("overScore").textContent =
+                `النقاط: ${score} • المستوى: ${currentLevel + 1}`;
+            ov.classList.add("show");
+        }
+
+        let audioCtx = null;
+        function playBeep(freq = 880, dur = 0.1) {
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.frequency.value = freq;
+                osc.type = "square";
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+                osc.connect(gain).connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + dur);
+            } catch (e) {}
+        }
+
+        // ============ 12. الرسم والتحريك ============
+        let time = 0;
+        function animate(now) {
+            requestAnimationFrame(animate);
+            if (!now) now = performance.now();
+            time += 0.016;
+
+            if (running && !paused && !gameOver) {
+                if (now - lastMove >= speed) {
+                    step();
+                    lastMove = now;
+                }
+            }
+
+            if (foodMesh) {
+                foodMesh.rotation.y += 0.025;
+                foodMesh.scale.setScalar(1 + Math.sin(time * 4) * 0.08);
+            }
+
+            if (portalMesh && portal.open) {
+                portalMesh.rotation.z += 0.05;
+                portalMesh.scale.setScalar(1 + Math.sin(time * 5) * 0.1);
+            }
+
+            if (tongueMesh) {
+                tongueMesh.visible = Math.sin(time * 5) > 0.1;
+            }
+
+            camera.position.x = Math.sin(camAngle) * camRadius;
+            camera.position.z = Math.cos(camAngle) * camRadius;
+            camera.position.y = camHeight;
+            camera.lookAt(0, 0, 0);
+
+            renderer.render(scene, camera);
+        }
+
+        function showToast(text) {
+            const t = document.getElementById("toast");
+            t.textContent = text;
+            t.classList.add("show");
+            setTimeout(() => t.classList.remove("show"), 2200);
+        }
+
+        // ============ 13. التحكم ============
+        function handleDir(key) {
+            if (key === "up" && dir.y === 0) nextDir = { x: 0, y: -1 };
+            else if (key === "down" && dir.y === 0) nextDir = { x: 0, y: 1 };
+            else if (key === "left" && dir.x === 0) nextDir = { x: -1, y: 0 };
+            else if (key === "right" && dir.x === 0) nextDir = { x: 1, y: 0 };
+        }
+
+        document.addEventListener("keydown", e => {
+            const k = e.key.toLowerCase();
+            if (["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
+            if (k === "arrowup" || k === "w") handleDir("up");
+            else if (k === "arrowdown" || k === "s") handleDir("down");
+            else if (k === "arrowleft" || k === "a") handleDir("left");
+            else if (k === "arrowright" || k === "d") handleDir("right");
+        });
+
+        document.querySelectorAll("#mobileControls button").forEach(btn => {
+            btn.addEventListener("click", () => handleDir(btn.dataset.dir));
+        });
+
+        renderer.domElement.addEventListener("mousedown", e => {
+            isDragging = true;
+            lastMouseX = e.clientX;
+        });
+        window.addEventListener("mousemove", e => {
+            if (!isDragging) return;
+            camAngle -= (e.clientX - lastMouseX) * 0.008;
+            lastMouseX = e.clientX;
+        });
+        window.addEventListener("mouseup", () => isDragging = false);
+
+        // ============ 14. الأزرار ============
+        document.getElementById("startBtn").addEventListener("click", () => {
+            if (running) return;
+            if (gameOver) {
+                score = 0;
+                document.getElementById("score").textContent = 0;
+                document.getElementById("overlay").classList.remove("show");
+                loadLevel(0);
+                spawnFood();
+                buildFood();
+            } else {
+                loadLevel(currentLevel);
+            }
+            running = true;
+            gameOver = false;
+            paused = false;
+            lastMove = performance.now();
+        });
+
+        document.getElementById("pauseBtn").addEventListener("click", () => {
+            if (!running || gameOver) return;
+            paused = !paused;
+            document.getElementById("pauseBtn").textContent = paused ? "▶️" : "⏸️";
+        });
+
+        document.getElementById("resetBtn").addEventListener("click", () => {
+            running = false; gameOver = false; paused = false;
+            score = 0; document.getElementById("score").textContent = 0;
+            document.getElementById("overlay").classList.remove("show");
+            loadLevel(0);
+        });
+
+        document.getElementById("againBtn").addEventListener("click", () => {
+            score = 0; document.getElementById("score").textContent = 0;
+            document.getElementById("overlay").classList.remove("show");
+            loadLevel(0); spawnFood(); buildFood();
+            running = true; gameOver = false; lastMove = performance.now();
+        });
+
+        // ============ 15. تشغيل ============
+        document.getElementById("best").textContent = best;
+        loadLevel(0);
+
+        window.addEventListener("resize", () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
